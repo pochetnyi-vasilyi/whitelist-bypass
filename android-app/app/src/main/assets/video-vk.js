@@ -1,11 +1,24 @@
 (() => {
   'use strict';
+  if (window.__hookInstalled) return;
+  window.__hookInstalled = true;
 
   var PION_WS_URL = 'ws://127.0.0.1:' + (window.PION_PORT || 9001) + '/signaling';
   var log = function() {
     var args = ['[HOOK]'].concat(Array.prototype.slice.call(arguments));
     console.log.apply(console, args);
   };
+
+  var reIp4 = /\d+\.\d+\.\d+\.\d+/g;
+  var reIp6 = /[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){2,7}|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}/g;
+  function maskAddr(s) {
+    if (!s) return '';
+    reIp4.lastIndex = 0;
+    reIp6.lastIndex = 0;
+    return s.replace(reIp4, function(ip) {
+      var p = ip.split('.'); return p[0] + '.' + p[1] + '.x.x';
+    }).replace(reIp6, 'x::x');
+  }
 
   var OrigWebSocket = window.WebSocket;
   var pionWS = null;
@@ -106,8 +119,9 @@
         break;
       case 'connection-state':
         if (mockPC) {
-          mockPC._connectionState = msg.data;
           log('Pion connection state:', msg.data);
+          if (window.IS_CREATOR && (msg.data === 'closed' || msg.data === 'failed')) break;
+          mockPC._connectionState = msg.data;
           if (msg.data === 'connected') {
             if (typeof AndroidBridge !== 'undefined' && AndroidBridge.onTunnelReady) {
               AndroidBridge.onTunnelReady();
@@ -289,6 +303,11 @@
       return dc;
     },
     close: function() {
+      if (window.IS_CREATOR) {
+        sendToPion('close', {});
+        log('MockPC.close (pion reset, state kept for VK)');
+        return;
+      }
       this._connectionState = 'closed';
       this._signalingState = 'closed';
       sendToPion('close', {});
@@ -367,7 +386,7 @@
         }
       }
       if (msg.notification === 'remote-media-settings' || msg.notification === 'media-settings' || msg.notification === 'media-settings-changed') {
-        log('VK media-settings notification:', JSON.stringify(msg).substring(0, 300));
+        log('VK media-settings notification:', maskAddr(JSON.stringify(msg).substring(0, 300)));
       }
       if (msg.notification === 'participant-added' || msg.notification === 'participant-removed') {
         log('VK participant event: ' + msg.notification);

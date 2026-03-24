@@ -1,7 +1,9 @@
 (() => {
   'use strict';
+  if (window.__hookInstalled) return;
+  window.__hookInstalled = true;
 
-  const WS_URL = 'ws://127.0.0.1:9000/ws';
+  const WS_URL = 'ws://127.0.0.1:' + (window.WS_PORT || 9000) + '/ws';
   const log = (...args) => console.log('[HOOK]', ...args);
   const peers = [];
   let activeWS = null;
@@ -16,7 +18,7 @@
   window.WebSocket = function(url, protocols) {
     var ws = protocols ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
     if (url && (url.indexOf('strm.yandex') !== -1 || url.indexOf('jvb.telemost') !== -1)) {
-      log('Signaling WS found: ' + url);
+      log('Signaling WS found');
       signalingWS = ws;
       var origSend = ws.send.bind(ws);
       ws.send = function(data) {
